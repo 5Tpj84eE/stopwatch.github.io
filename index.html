@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ストップウォッチ</title>
+  <!-- MDL -->
+  <link rel="stylesheet" href="https://code.getmdl.io/1.3.0/material.indigo-pink.min.css">
+  <script defer src="https://code.getmdl.io/1.3.0/material.min.js"></script>
+  <style>
+    body {
+      text-align: center;
+      padding: 20px;
+    }
+    .clock-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    canvas {
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      margin-bottom: 20px;
+    }
+    .digital {
+      font-size: 4rem; /* 数字の大きさ */
+      margin-bottom: 30px;
+      color: #263238; /* デフォルトの数字色、変数で変更可能 */
+    }
+    .label {
+      font-size: 1.5rem; /* 「時・分・秒」ラベルの大きさ */
+      margin: 0 5px;
+      color: #263238; /* デフォルトラベル色、変数で変更可能 */
+    }
+    .button-group {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+    .mdl-button {
+      font-size: 1.5rem;
+      padding: 30px 40px;
+      text-align: center;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    @media (min-width: 600px) {
+      .clock-container {
+        flex-direction: row;
+        justify-content: space-around;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h3>ストップウォッチ</h3>
+  <div class="clock-container">
+    <!-- アナログ時計 -->
+    <canvas id="analogClock" width="250" height="250"></canvas>
+
+    <!-- デジタル時計 -->
+    <div class="digital">
+      <span id="hours">00</span><span class="label">時</span>
+      <span id="minutes">00</span><span class="label">分</span>
+      <span id="seconds">00</span><span class="label">秒</span>
+    </div>
+  </div>
+
+  <!-- ボタン -->
+  <div class="button-group">
+    <button id="startBtn" class="mdl-button mdl-js-button mdl-button--raised mdl-button--colored">スタート</button>
+    <button id="stopBtn" class="mdl-button mdl-js-button mdl-button--raised mdl-button--accent">ストップ</button>
+    <button id="resetBtn" class="mdl-button mdl-js-button mdl-button--raised">リセット</button>
+  </div>
+
+  <script>
+    // ==========================
+    // 色設定（ここを変えるだけで簡単変更）
+    const analogBorderColor = "#000";      // 文字盤の黒いふち
+    const hourColor = "red";               // 時の数字と短針
+    const minuteSecondColor = "blue";      // 分・秒の数字と長針・秒針
+    const digitalNumberColor = "black";    // デジタル時計の数字
+    const digitalLabelColor = "black";     // デジタル時計のラベル
+    // ==========================
+
+    // デジタル時計に色を適用
+    document.querySelector(".digital").style.color = digitalNumberColor;
+    document.querySelectorAll(".label").forEach(lbl => lbl.style.color = digitalLabelColor);
+
+    let startTime, updatedTime, difference = 0, tInterval;
+    let running = false;
+
+    const hoursEl = document.getElementById("hours");
+    const minutesEl = document.getElementById("minutes");
+    const secondsEl = document.getElementById("seconds");
+
+    const canvas = document.getElementById("analogClock");
+    const ctx = canvas.getContext("2d");
+    const radius = canvas.height / 2;
+    ctx.translate(radius, radius);
+
+    function drawClock() {
+      ctx.clearRect(-radius, -radius, canvas.width, canvas.height);
+      drawFace(ctx, radius);
+      drawNumbers(ctx, radius);
+      drawTime(ctx, radius);
+    }
+
+    function drawFace(ctx, radius) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.95, 0, 2 * Math.PI);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = analogBorderColor; // 文字盤のふち
+      ctx.lineWidth = radius * 0.05;
+      ctx.stroke();
+    }
+
+    function drawNumbers(ctx, radius) {
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+
+      // 時間の数字（hourColor）
+      ctx.fillStyle = hourColor;
+      ctx.font = radius * 0.15 + "px Arial";
+      for (let num = 1; num <= 12; num++) {
+        let ang = num * Math.PI / 6;
+        let x = Math.cos(ang - Math.PI/2) * (radius * 0.65);
+        let y = Math.sin(ang - Math.PI/2) * (radius * 0.65);
+        ctx.fillText(num.toString(), x, y);
+      }
+
+      // 分・秒の数字（minuteSecondColor）
+      ctx.fillStyle = minuteSecondColor;
+      ctx.font = radius * 0.1 + "px Arial";
+      for (let num = 5; num <= 60; num += 5) {
+        let ang = num * Math.PI / 30;
+        let x = Math.cos(ang - Math.PI/2) * (radius * 0.78);
+        let y = Math.sin(ang - Math.PI/2) * (radius * 0.78);
+        ctx.fillText(num.toString(), x, y);
+      }
+    }
+
+    function drawTime(ctx, radius) {
+      let time = difference;
+      let seconds = Math.floor(time / 1000) % 60;
+      let minutes = Math.floor(time / (1000 * 60)) % 60;
+      let hours = Math.floor(time / (1000 * 60 * 60));
+
+      // 時針（hourColor）
+      let hour = (hours % 12) * Math.PI / 6 + (minutes * Math.PI / (6 * 60));
+      drawHand(ctx, hour, radius * 0.5, radius * 0.07, hourColor);
+
+      // 分針（minuteSecondColor）
+      let minute = minutes * Math.PI / 30 + (seconds * Math.PI / (30 * 60));
+      drawHand(ctx, minute, radius * 0.7, radius * 0.05, minuteSecondColor);
+
+      // 秒針（minuteSecondColor）
+      let second = seconds * Math.PI / 30;
+      drawHand(ctx, second, radius * 0.85, radius * 0.02, minuteSecondColor);
+    }
+
+    function drawHand(ctx, pos, length, width, color="#000") {
+      ctx.beginPath();
+      ctx.lineWidth = width;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = color;
+      ctx.moveTo(0,0);
+      ctx.rotate(pos);
+      ctx.lineTo(0, -length);
+      ctx.stroke();
+      ctx.rotate(-pos);
+    }
+
+    function updateDigital() {
+      let time = difference;
+      let seconds = Math.floor(time / 1000) % 60;
+      let minutes = Math.floor(time / (1000 * 60)) % 60;
+      let hours = Math.floor(time / (1000 * 60 * 60));
+
+      hoursEl.textContent = ("0" + hours).slice(-2);
+      minutesEl.textContent = ("0" + minutes).slice(-2);
+      secondsEl.textContent = ("0" + seconds).slice(-2);
+    }
+
+    function updateAll() {
+      updateDigital();
+      drawClock();
+    }
+
+    document.getElementById("startBtn").onclick = () => {
+      if (!running) {
+        startTime = new Date().getTime() - difference;
+        tInterval = setInterval(() => {
+          updatedTime = new Date().getTime();
+          difference = updatedTime - startTime;
+          updateAll();
+        }, 1000/30);
+        running = true;
+      }
+    };
+
+    document.getElementById("stopBtn").onclick = () => {
+      clearInterval(tInterval);
+      running = false;
+    };
+
+    document.getElementById("resetBtn").onclick = () => {
+      clearInterval(tInterval);
+      running = false;
+      difference = 0;
+      updateAll();
+    };
+
+    updateAll();
+  </script>
+</body>
+</html>
